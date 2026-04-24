@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Buscaminas PRO</title>
+
+<style>
+body{
+  margin:0;
+  font-family: Arial, sans-serif;
+  background:#0f172a;
+  color:white;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+}
+
+h1{margin:10px;}
+
+#menu{
+  margin:10px;
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+}
+
+button{
+  padding:10px;
+  margin:5px;
+  border:none;
+  border-radius:10px;
+  background:#3b82f6;
+  color:white;
+  font-weight:bold;
+  cursor:pointer;
+}
+
+#info{
+  margin:10px;
+}
+
+#board{
+  display:grid;
+  gap:2px;
+  justify-content:center;
+}
+
+/* CELDAS DINÁMICAS */
+.cell{
+  width: var(--cell-size);
+  height: var(--cell-size);
+  background:#1e293b;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-weight:bold;
+  border-radius:4px;
+  cursor:pointer;
+  font-size: calc(var(--cell-size) / 2);
+  transition: transform 0.1s;
+}
+
+.cell:active{
+  transform:scale(0.9);
+}
+
+.cell.open{
+  background:#94a3b8;
+  color:black;
+}
+
+.cell.mine{
+  background:red;
+  animation: boom 0.3s;
+}
+
+@keyframes boom{
+  0%{transform:scale(1);}
+  50%{transform:scale(1.3);}
+  100%{transform:scale(1);}
+}
+
+.cell.flag{
+  background:orange;
+}
+</style>
+</head>
+
+<body>
+
+<h1>💣 Buscaminas PRO</h1>
+
+<div id="menu">
+  <button onclick="startGame(8,8,10)">Fácil</button>
+  <button onclick="startGame(10,10,20)">Medio</button>
+  <button onclick="startGame(14,14,40)">Difícil</button>
+  <button onclick="startGame(20,20,80)">Pro 🧠</button>
+  <button onclick="startGame(50,50,400)">Inferno 🔥</button>
+  <button onclick="togglePause()">⏸ Pausa</button>
+</div>
+
+<div id="info">
+⏱ Tiempo: <span id="time">0</span>
+</div>
+
+<div id="board"></div>
+
+<script>
+let rows, cols, mines;
+let board = [];
+let revealed = 0;
+let gameOver = false;
+let paused = false;
+let timer = 0;
+let interval;
+
+function startGame(r,c,m){
+  rows=r; cols=c; mines=m;
+  board=[];
+  revealed=0;
+  gameOver=false;
+  timer=0;
+  paused=false;
+  clearInterval(interval);
+
+  document.getElementById("time").textContent=0;
+
+  interval=setInterval(()=>{
+    if(!paused && !gameOver){
+      timer++;
+      document.getElementById("time").textContent=timer;
+    }
+  },1000);
+
+  const grid = document.getElementById("board");
+  grid.innerHTML="";
+
+  // tamaño dinámico
+  let size = 40;
+  if(cols >= 20) size = 25;
+  if(cols >= 30) size = 18;
+  if(cols >= 50) size = 12;
+
+  grid.style.setProperty('--cell-size', size + "px");
+  grid.style.gridTemplateColumns=`repeat(${cols}, var(--cell-size))`;
+
+  // crear tablero
+  for(let i=0;i<rows;i++){
+    board[i]=[];
+    for(let j=0;j<cols;j++){
+      let cell=document.createElement("div");
+      cell.className="cell";
+
+      cell.onclick = ()=> clickCell(i,j);
+      cell.oncontextmenu = (e)=>{
+        e.preventDefault();
+        flagCell(i,j);
+      };
+
+      grid.appendChild(cell);
+
+      board[i][j]={
+        mine:false,
+        open:false,
+        flag:false,
+        count:0,
+        el:cell
+      };
+    }
+  }
+
+  // colocar minas
+  let placed=0;
+  while(placed<mines){
+    let r=Math.floor(Math.random()*rows);
+    let c=Math.floor(Math.random()*cols);
+    if(!board[r][c].mine){
+      board[r][c].mine=true;
+      placed++;
+    }
+  }
+
+  // contar minas cercanas
+  for(let i=0;i<rows;i++){
+    for(let j=0;j<cols;j++){
+      if(board[i][j].mine) continue;
+      let count=0;
+      for(let x=-1;x<=1;x++){
+        for(let y=-1;y<=1;y++){
+          let ni=i+x, nj=j+y;
+          if(ni>=0 && nj>=0 && ni<rows && nj<cols && board[ni][nj].mine){
+            count++;
+          }
+        }
+      }
+      board[i][j].count=count;
+    }
+  }
+}
+
+function clickCell(i,j){
+  if(gameOver || paused) return;
+
+  let cell=board[i][j];
+  if(cell.open || cell.flag) return;
+
+  cell.open=true;
+  cell.el.classList.add("open");
+
+  if(cell.mine){
+    cell.el.classList.add("mine");
+    cell.el.textContent="💣";
+    gameOver=true;
+    revealAll();
+    setTimeout(()=> alert("💥 Perdiste"),100);
+    return;
+  }
+
+  revealed++;
+
+  if(cell.count>0){
+    cell.el.textContent=cell.count;
+  }else{
+    for(let x=-1;x<=1;x++){
+      for(let y=-1;y<=1;y++){
+        let ni=i+x, nj=j+y;
+        if(ni>=0 && nj>=0 && ni<rows && nj<cols){
+          clickCell(ni,nj);
+        }
+      }
+    }
+  }
+
+  if(revealed === rows*cols - mines){
+    gameOver=true;
+    setTimeout(()=> alert("🎉 Ganaste"),100);
+  }
+}
+
+function flagCell(i,j){
+  if(gameOver || paused) return;
+
+  let cell=board[i][j];
+  if(cell.open) return;
+
+  cell.flag=!cell.flag;
+  cell.el.textContent = cell.flag ? "🚩" : "";
+  cell.el.classList.toggle("flag");
+}
+
+function revealAll(){
+  for(let i=0;i<rows;i++){
+    for(let j=0;j<cols;j++){
+      let cell=board[i][j];
+      if(cell.mine){
+        cell.el.textContent="💣";
+        cell.el.classList.add("mine");
+      }
+    }
+  }
+}
+
+function togglePause(){
+  paused=!paused;
+}
+</script>
+
+</body>
+</html>
